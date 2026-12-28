@@ -16,6 +16,7 @@ from pathlib import Path
 
 import i18n
 import services
+import updates
 from i18n import tr
 from names import identify, is_video
 
@@ -267,6 +268,8 @@ def run(dry_run, port, interval):
                 queue.pop(0)
                 save_queue(queue)
             next_try = now + 60
+        if not dry_run:
+            updates.check(now)
         time.sleep(interval)
 
 
@@ -372,6 +375,21 @@ def setup(port):
               + "python3 vlc_refract.py run --dry-run")
 
 
+def update():
+    """Récupère la dernière version du dépôt cloné, puis réinstalle la copie en arrière-plan."""
+    folder = Path(__file__).resolve().parent
+    if not (folder / ".git").is_dir():
+        sys.exit(tr("Ce dossier ne vient pas de « git clone ». Téléchargez la dernière version sur ",
+                    "This folder was not made with \"git clone\". Download the latest version from ")
+                 + f"https://github.com/{updates.REPOSITORY}/releases")
+    if subprocess.run(["git", "-C", str(folder), "pull", "--ff-only"]).returncode != 0:
+        sys.exit(tr("La mise à jour a échoué, rien n'a été réinstallé.",
+                    "The update failed, nothing was reinstalled."))
+    if PLIST.exists():
+        # Un nouveau processus, pour installer le code qui vient d'arriver.
+        sys.exit(subprocess.run([sys.executable, str(folder / "vlc_refract.py"), "install"]).returncode)
+
+
 def launchctl(*arguments, check=True, verify=False):
     subprocess.run(["/bin/launchctl", *arguments], check=check or verify, capture_output=not check)
 
@@ -380,7 +398,7 @@ def install():
     # macOS peut interdire à une tâche de fond de lire « Documents » : on en exécute une copie.
     application = SUPPORT / "app"
     application.mkdir(parents=True, exist_ok=True)
-    for source in ("vlc_refract.py", "services.py", "names.py", "i18n.py"):
+    for source in ("vlc_refract.py", "services.py", "names.py", "i18n.py", "updates.py"):
         shutil.copyfile(Path(__file__).resolve().with_name(source), application / source)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     PLIST.write_bytes(plistlib.dumps({
@@ -418,7 +436,12 @@ def uninstall():
 def main():
     i18n.load()
     parser = argparse.ArgumentParser(description=tr(__doc__, "Sends what VLC plays on this Mac to Refract."))
+    parser.add_argument("--version", action="version", version=f"vlc-refract {updates.VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("update", help=tr("mettre l'outil à jour", "update the tool"))
+    notices = commands.add_parser("updates", help=tr("activer ou couper l'avis de mise à jour",
+                                                     "turn update notices on or off"))
+    notices.add_argument("state", choices=("on", "off"))
     for name, text in (("setup", tr("langue et clés", "language and keys")),
                        ("install", tr("démarrer avec la session", "start at login")),
                        ("uninstall", tr("retirer le démarrage automatique", "remove automatic start"))):
@@ -448,6 +471,11 @@ def main():
             pass
     elif options.command == "identify":
         identify_files(options.files)
+    elif options.command == "update":
+        update()
+    elif options.command == "updates":
+        i18n.store("check_updates", options.state == "on")
+        print(tr("Avis de mise à jour : ", "Update notices: ") + options.state)
     elif options.command == "setup":
         try:
             setup(options.port)

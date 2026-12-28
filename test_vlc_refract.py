@@ -1,9 +1,11 @@
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import services
+import updates
 import vlc_refract
 from names import MediaName, identify
 
@@ -105,6 +107,24 @@ class Resume(unittest.TestCase):
             self.assertEqual((90, 1798466400.0), refract.resume(7, 1, 2))
             self.assertEqual((40, 1798466400.0), refract.resume(7, None, None))
             self.assertIsNone(refract.resume(7, 1, 3))
+
+
+class Updates(unittest.TestCase):
+    def test_version_numbers(self):
+        self.assertEqual((1, 10, 0), updates.number("v1.10.0"))
+        self.assertGreater(updates.number("1.10.0"), updates.number("1.9.3"))
+        self.assertIsNone(updates.number("beta"))
+        self.assertIsNotNone(updates.number(updates.VERSION))
+
+    def test_notifies_once_per_version_and_day(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(updates, "STATE", Path(folder) / "update.json"), \
+                mock.patch.object(updates.i18n, "setting", return_value=True), \
+                mock.patch.object(updates, "latest", return_value=(9, 0, 0)) as latest, \
+                mock.patch.object(updates, "notify") as notify:
+            for now in (100000, 100010, 100000 + updates.EVERY + 1):
+                updates.check(now)
+            self.assertEqual((2, 1), (latest.call_count, notify.call_count))
 
 
 class Delivery(unittest.TestCase):

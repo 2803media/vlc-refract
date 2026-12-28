@@ -64,6 +64,16 @@ L'outil reste en veille tant que VLC est fermé. Pour le retirer : `python3 vlc_
 
 Journal : `~/Library/Logs/vlc-refract.log`.
 
+## Mises à jour
+
+Une fois par jour, l'outil demande à GitHub la dernière version publiée. S'il y en a une plus récente, vous recevez une notification macOS, une seule fois. Rien ne s'installe tout seul :
+
+```bash
+python3 vlc_refract.py update
+```
+
+`update` demande un dossier obtenu par `git clone`. `--version` affiche votre version, et `python3 vlc_refract.py updates off` coupe la vérification.
+
 ## Noms de fichiers
 
 Refract ne cherche pas par titre : l'outil lit le nom du fichier, le cherche sur TMDB, puis demande la fiche à Refract.
@@ -85,7 +95,7 @@ python3 vlc_refract.py identify ~/Movies/*.mkv
 
 ## Vie privée
 
-L'outil ne parle qu'à VLC (sur votre Mac, `127.0.0.1`), à TMDB (le titre lu dans le nom du fichier) et à Refract. Aucune télémétrie.
+L'outil ne parle qu'à VLC (sur votre Mac, `127.0.0.1`), à TMDB (le titre lu dans le nom du fichier), à Refract, et à GitHub pour la vérification quotidienne de version. GitHub voit votre adresse IP, jamais ce que vous regardez. Aucune télémétrie.
 
 Le port choisi dans les réglages de VLC est lu automatiquement (`--port` pour en forcer un autre).
 
