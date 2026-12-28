@@ -6,6 +6,7 @@ Sends what you watch in VLC on macOS to [Refract](https://getrefract.app). Pytho
 
 - On pause or stop: the resume position.
 - At 90%: "watched".
+- When you open a file: if Refract holds a newer position (from your TV, for instance), VLC jumps to it, within about 10 seconds.
 - Offline, sends are kept and retried later. A position older than 6 hours is dropped.
 
 ## Requirements
@@ -80,7 +81,7 @@ python3 vlc_refract.py identify ~/Movies/*.mkv
 
 - Files shorter than 5 minutes and audio files are ignored.
 - You need 1 minute of actual playback before a position is sent, 2 minutes before "watched". Skipping does not count.
-- VLC does not resume where another device stopped: data only goes from the Mac to Refract.
+- No jump if this Mac saw the title more recently than Refract's position, if the gap is under 30 seconds, or past 90%.
 - If Refract is linked to Trakt, new entries reach Trakt at Refract's next sync, not instantly.
 
 ## Privacy

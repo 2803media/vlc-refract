@@ -86,6 +86,27 @@ class Matching(unittest.TestCase):
         self.assertIsNone(services.pick([dune], MediaName("Dune Messiah")))
 
 
+class Resume(unittest.TestCase):
+    def test_newer_position_from_elsewhere(self):
+        self.assertEqual(1200, vlc_refract.resume_point(item(0), (1200, 500), 100))
+        self.assertEqual(1200, vlc_refract.resume_point(item(3000), (1200, 500), 0))
+
+    def test_no_jump(self):
+        for found, last_seen, position in ((None, 0, 0), ((1200, 500), 480, 0), ((1200, 500), 900, 0),
+                                           ((1200, 500), 0, 1190), ((5900, 500), 0, 0)):
+            self.assertIsNone(vlc_refract.resume_point(item(position), found, last_seen))
+
+    def test_reads_refract_entries(self):
+        entry = {"show": {"ids": {"tmdb": 7}}, "episode": {"season": 1, "number": 2},
+                 "position_seconds": 90, "updated_at": {"local": "2026-12-28T15:00:00", "tz": "Europe/Paris"}}
+        film = {"movie": {"ids": {"tmdb": 7}}, "position_seconds": 40, "updated_at": "2026-12-28T14:00:00Z"}
+        with mock.patch.object(services, "_api", return_value={"data": [entry, film]}):
+            refract = services.Refract("k")
+            self.assertEqual((90, 1798466400.0), refract.resume(7, 1, 2))
+            self.assertEqual((40, 1798466400.0), refract.resume(7, None, None))
+            self.assertIsNone(refract.resume(7, 1, 3))
+
+
 class Delivery(unittest.TestCase):
     def event(self, kind, season=None):
         return {"id": "x", "kind": kind, "at": time.time(), "file": "f.mkv", "title": "T", "year": None,

@@ -25,10 +25,13 @@ MIN_DURATION = 300          # plus court : bande-annonce ou extrait
 MIN_PLAYED_PROGRESS = 60    # un coup d'œil ne doit pas écraser la reprise de la télé
 MIN_PLAYED_WATCHED = 120    # sauter à la fin ne vaut pas « vu »
 STALE_PROGRESS = 6 * 3600
+RESUME_GAP = 30             # un écart plus petit ne vaut pas un saut
+CLOCK_MARGIN = 60           # la dernière position envoyée par ce Mac n'est pas « plus récente »
 
 LABEL = "fr.media2803.vlc-refract"
 SUPPORT = Path.home() / "Library/Application Support/vlc-refract"
 QUEUE = SUPPORT / "pending.json"
+SEEN = SUPPORT / "seen.json"
 LOG = Path.home() / "Library/Logs/vlc-refract.log"
 PLIST = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
 
@@ -149,6 +152,56 @@ def save_queue(queue):
     temporary.replace(QUEUE)
 
 
+def title_key(media):
+    return f"{media.title.lower()}|{media.year}|{media.season}|{media.episode}"
+
+
+def load_seen():
+    """Quand chaque titre a été vu pour la dernière fois sur ce Mac."""
+    try:
+        return json.loads(SEEN.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_seen(seen):
+    SUPPORT.mkdir(parents=True, exist_ok=True)
+    recent = dict(sorted(seen.items(), key=lambda entry: entry[1])[-500:])
+    temporary = SEEN.with_suffix(".tmp")
+    temporary.write_text(json.dumps(recent))
+    temporary.replace(SEEN)
+
+
+def resume_point(item, found, last_seen):
+    """Où placer VLC d'après Refract, ou None pour ne pas bouger."""
+    if not found:
+        return None
+    position, updated = found
+    if updated <= last_seen + CLOCK_MARGIN or abs(position - item["position"]) <= RESUME_GAP:
+        return None
+    if position >= item["duration"] * WATCHED_AT:
+        return None
+    return int(position)
+
+
+def resume(vlc, refract, tmdb_key, item, media, last_seen, dry_run):
+    try:
+        tmdb = services.tmdb_id(media, tmdb_key)
+        found = refract.resume(tmdb, media.season, media.episode) if tmdb else None
+        position = resume_point(item, found, last_seen)
+        if position is None:
+            return
+        where = f"{position // 60}:{position % 60:02d}"
+        if dry_run:
+            log.info(tr("À blanc, reprise depuis Refract à %s : %s", "Dry run, would resume from Refract at %s: %s"),
+                     where, media)
+            return
+        vlc.seek(position)
+        log.info(tr("Reprise depuis Refract à %s : %s", "Resumed from Refract at %s: %s"), where, media)
+    except (services.Retry, services.Rejected, OSError, ValueError) as error:
+        log.warning(tr("Reprise impossible pour %s : %s", "Could not resume %s: %s"), media, error)
+
+
 def vlc_is_open():
     return subprocess.run(["/usr/bin/pgrep", "-x", "VLC"], capture_output=True).returncode == 0
 
@@ -163,6 +216,7 @@ def run(dry_run, port, interval):
     refract = services.Refract(refract_key)
     session, queue = Session(), [] if dry_run else load_queue()
     next_try, refused, unreachable = 0.0, False, False
+    seen = load_seen()
     log.info(tr("En veille, en attente de VLC", "Waiting for VLC") + (tr(" (essai à blanc)", " (dry run)") if dry_run else ""))
     while True:
         try:
@@ -190,8 +244,15 @@ def run(dry_run, port, interval):
             if not before or before["key"] != current["key"]:
                 log.info(tr("Lecture suivie : %s, à %s s sur %s s", "Following: %s, at %s s of %s s"),
                          media, int(current["position"]), int(current["duration"]))
+                # Une position de ce Mac encore en attente est plus récente que celle de Refract.
+                pending = any(title_key(media_of(e)) == title_key(media) for e in queue)
+                if refract_key and tmdb_key and not pending:
+                    resume(vlc, refract, tmdb_key, current, media, seen.get(title_key(media), 0), dry_run)
             elif before["state"] == "playing" and current["state"] == "paused" and not events:
                 log.info(tr("Pause, rien à envoyer : %s", "Paused, nothing to send: %s"), session.held_back())
+            if not dry_run:
+                seen[title_key(media)] = now
+                save_seen(seen)
         for event in events:
             if dry_run:
                 log.info(tr("À blanc, %s : %s", "Dry run, %s: %s"), event["kind"], describe(event, tmdb_key))

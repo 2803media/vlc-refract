@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from i18n import tr
 
@@ -116,6 +117,9 @@ class Vlc:
         self.base = f"http://127.0.0.1:{port}/requests"
         self.reachable = True
 
+    def seek(self, seconds):
+        _http(f"{self.base}/status.json?command=seek&val={int(seconds)}", self.headers, timeout=5)
+
     def now_playing(self):
         """Ce que VLC lit, ou None si VLC est fermé ou ne lit rien."""
         self.reachable = True
@@ -196,6 +200,31 @@ def tmdb_id(media, key):
 
 # Refract
 
+def _progress_of(entry, tmdb, season, episode):
+    number = entry.get("episode")
+    if (season is None) != (number is None):
+        return None
+    if number and (number.get("season"), number.get("number")) != (season, episode):
+        return None
+    title = entry.get("movie" if season is None else "show") or {}
+    position = entry.get("position_seconds") or 0
+    if (title.get("ids") or {}).get("tmdb") != tmdb or position <= 0:
+        return None
+    return position, _instant(entry.get("updated_at"))
+
+
+def _instant(value):
+    """Un instant, ou l'heure locale et le fuseau du membre."""
+    text = value.get("local") if isinstance(value, dict) else value
+    try:
+        moment = datetime.fromisoformat(text)
+        if moment.tzinfo is None and isinstance(value, dict):
+            moment = moment.replace(tzinfo=ZoneInfo(value["tz"]))
+        return moment.timestamp()
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
 class Refract:
     def __init__(self, key):
         self.headers = {"Authorization": f"Bearer {key}"}
@@ -206,6 +235,20 @@ class Refract:
     def identifier(self, tmdb, series):
         data = self._call(f"search/tmdb/{tmdb}?type={'show' if series else 'movie'}").get("data") or []
         return data[0].get("ids", {}).get("refract") if data else None
+
+    def resume(self, tmdb, season, episode):
+        """La position gardée par Refract, (secondes, date de mise à jour), ou None."""
+        cursor = ""
+        for _ in range(20):
+            page = self._call(f"progress?limit=200{cursor}")
+            for entry in page.get("data") or []:
+                found = _progress_of(entry, tmdb, season, episode)
+                if found:
+                    return found
+            if not page.get("has_more"):
+                break
+            cursor = "&cursor=" + urllib.parse.quote(str(page.get("next_cursor")))
+        return None
 
     def send(self, event, identifier):
         if event["season"] is None:

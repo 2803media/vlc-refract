@@ -6,6 +6,7 @@ Envoie à [Refract](https://getrefract.app) ce que vous regardez dans VLC sur Ma
 
 - À la pause ou à l'arrêt : la position de reprise.
 - À 90 % : « vu ».
+- À l'ouverture d'un fichier : si Refract garde une position plus récente (venue de la télé, par exemple), VLC s'y place, en une dizaine de secondes au plus.
 - Sans réseau, les envois sont gardés et repris plus tard. Une position vieille de plus de 6 heures est abandonnée.
 
 ## Prérequis
@@ -80,7 +81,7 @@ python3 vlc_refract.py identify ~/Movies/*.mkv
 
 - Les fichiers de moins de 5 minutes et les fichiers audio sont ignorés.
 - Il faut avoir réellement lu 1 minute pour envoyer une position, 2 minutes pour marquer « vu ».
-- VLC ne reprend pas là où un autre appareil s'est arrêté : l'envoi va du Mac vers Refract seulement.
+- Pas de saut si ce Mac a vu le titre plus récemment que la position de Refract, si l'écart est de moins de 30 secondes, ou au-delà de 90 %.
 
 ## Vie privée
 
