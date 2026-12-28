@@ -377,7 +377,12 @@ def main():
     elif options.command == "identify":
         identify_files(options.files)
     elif options.command == "setup":
-        setup(options.port)
+        try:
+            setup(options.port)
+        except (KeyboardInterrupt, EOFError):
+            print(tr("\nSetup interrompu. Ce qui a déjà été enregistré est gardé, relancez « setup » pour finir.",
+                     "\nSetup interrupted. What was already saved is kept, run \"setup\" again to finish."))
+            sys.exit(130)
     else:
         {"install": install, "uninstall": uninstall}[options.command]()
 
