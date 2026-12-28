@@ -24,7 +24,7 @@ python3 vlc_refract.py setup
 
 ### La clé Refract
 
-Dans Refract : Integrations, « Access and connected apps », puis « Créer une clé », nommée par exemple `vlc-refract`.
+Dans Refract : Paramètres, Connexions, Clés personnelles, « Créer une clé », nommée par exemple `vlc-refract`.
 
 | Autorisation | Réglage |
 |---|---|

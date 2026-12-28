@@ -246,7 +246,7 @@ def steps():
 2. Below it, under Lua, choose a password (Lua HTTP).
 3. Save, then quit and reopen VLC.""")),
         ("refract", tr("Clé personnelle Refract (rfk_…)", "Refract personal key (rfk_…)"), tr("""
-1. Dans Refract : Integrations, « Access and connected apps », puis « Créer une clé ».
+1. Dans Refract : Paramètres, Connexions, Clés personnelles, « Créer une clé ».
 2. Nom : vlc-refract
 3. Activez seulement ces autorisations :
      [x] Voir ta bibliothèque et le statut de chaque titre
@@ -256,14 +256,14 @@ def steps():
      [x] Voir ton profil public
      [ ] Notes et listes (les quatre autres)
 4. Copiez la clé : elle ne s'affiche qu'une fois.""", """
-1. In Refract: Integrations, "Access and connected apps", then create a key.
+1. In Refract: Settings, Connections, Personal keys, "Create a key".
 2. Name: vlc-refract
 3. Turn on these permissions only:
-     [x] View your library and each title's status (library:read)
-     [ ] Add, remove and move titles (turn it OFF)
-     [x] View what you watched and when (history:read)
-     [x] Mark episodes and films as watched (history:write)
-     [x] View your public profile (profile:read)
+     [x] See your library and the status of each title
+     [ ] Add, remove and move titles in your library (turn it OFF)
+     [x] See what you watched and when
+     [x] Mark episodes and movies as watched
+     [x] See your public profile
      [ ] Ratings and lists (the other four)
 4. Copy the key: it is shown only once.""")),
         ("tmdb", tr("Clé API TMDB ou jeton de lecture", "TMDB API key or read access token"), tr("""
@@ -310,8 +310,8 @@ def setup(port):
               + "python3 vlc_refract.py run --dry-run")
 
 
-def launchctl(*arguments, check=True):
-    subprocess.run(["/bin/launchctl", *arguments], check=check, capture_output=not check)
+def launchctl(*arguments, check=True, verify=False):
+    subprocess.run(["/bin/launchctl", *arguments], check=check or verify, capture_output=not check)
 
 
 def install():
@@ -332,7 +332,17 @@ def install():
     }))
     domain = f"gui/{os.getuid()}"
     launchctl("bootout", f"{domain}/{LABEL}", check=False)
-    launchctl("bootstrap", domain, str(PLIST))
+    # « bootout » rend la main avant la fin de l'arrêt : un chargement immédiat peut échouer.
+    for _ in range(10):
+        try:
+            launchctl("bootstrap", domain, str(PLIST), check=False)
+            launchctl("print", f"{domain}/{LABEL}", check=False, verify=True)
+            break
+        except subprocess.CalledProcessError:
+            time.sleep(1)
+    else:
+        sys.exit(tr("Démarrage automatique non chargé, relancez « install ».",
+                    "Automatic start was not loaded, run \"install\" again."))
     print(tr("Démarrage automatique installé. Journal : ", "Automatic start installed. Log: ") + str(LOG))
 
 

@@ -24,16 +24,16 @@ python3 vlc_refract.py setup
 
 ### The Refract key
 
-In Refract: Integrations, "Access and connected apps", then create a key, for example named `vlc-refract`.
+In Refract: Settings, Connections, Personal keys (under "Apps & API"), "Create a key", for example named `vlc-refract`.
 
 | Permission | Setting |
 |---|---|
-| View your library (`library:read`) | on |
-| Add, remove and move titles (`library:write`) | **off** |
-| View what you watched and when (`history:read`) | on |
-| Mark episodes and films as watched (`history:write`) | on |
-| View your public profile (`profile:read`) | on |
-| Ratings and lists | off |
+| See your library and the status of each title | on |
+| Add, remove and move titles in your library | **off** |
+| See what you watched and when | on |
+| Mark episodes and movies as watched | on |
+| See your public profile | on |
+| Ratings and lists (the other four) | off |
 
 The key is shown only once.
 
