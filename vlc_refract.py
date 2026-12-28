@@ -309,14 +309,16 @@ def main():
                        ("uninstall", tr("retirer le démarrage automatique", "remove automatic start"))):
         command = commands.add_parser(name, help=text)
         if name == "setup":
-            command.add_argument("--port", type=int, default=8080)
+            command.add_argument("--port", type=int)
     runner = commands.add_parser("run", help=tr("suivre VLC", "follow VLC"))
     runner.add_argument("--dry-run", action="store_true", help=tr("ne rien envoyer à Refract", "send nothing to Refract"))
-    runner.add_argument("--port", type=int, default=8080)
+    runner.add_argument("--port", type=int)
     runner.add_argument("--interval", type=float, default=POLL_SECONDS)
     checker = commands.add_parser("identify", help=tr("tester la reconnaissance de fichiers", "test how files are recognised"))
     checker.add_argument("files", nargs="+")
     options = parser.parse_args()
+    if getattr(options, "port", 0) is None:
+        options.port = services.vlc_port()
 
     LOG.parent.mkdir(parents=True, exist_ok=True)
     handlers = [logging.handlers.RotatingFileHandler(LOG, maxBytes=500_000, backupCount=1)]

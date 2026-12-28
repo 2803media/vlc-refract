@@ -1,3 +1,4 @@
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -65,6 +66,15 @@ class Sessions(unittest.TestCase):
             session = vlc_refract.Session()
             play(session, 0, 100, **kwargs)
             self.assertEqual([], session.update(None, 110))
+
+
+class Settings(unittest.TestCase):
+    def test_vlc_port(self):
+        with tempfile.NamedTemporaryFile("w") as settings:
+            settings.write("#http-port=1\nhttp-port=9090\n")
+            settings.flush()
+            self.assertEqual(9090, services.vlc_port(settings.name))
+        self.assertEqual(8080, services.vlc_port("/inexistant"))
 
 
 class Matching(unittest.TestCase):

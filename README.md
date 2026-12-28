@@ -76,6 +76,8 @@ python3 vlc_refract.py identify ~/Movies/*.mkv
 
 L'outil ne parle qu'à VLC (sur votre Mac, `127.0.0.1`), à TMDB (le titre lu dans le nom du fichier) et à Refract. Aucune télémétrie.
 
+Le port choisi dans les réglages de VLC est lu automatiquement (`--port` pour en forcer un autre).
+
 L'interface web de VLC peut écouter sur tout le réseau local. Choisissez un mot de passe solide, ou limitez-la à votre Mac avec le réglage « HTTP server address » mis à `127.0.0.1`.
 
 ## Développement

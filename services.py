@@ -8,12 +8,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
 from i18n import tr
 
 SERVICE = "vlc-refract"
 REFRACT = "https://getrefract.app/v1"
 TMDB = "https://api.themoviedb.org/3"
+VLCRC = Path.home() / "Library/Preferences/org.videolan.vlc/vlcrc"
 
 
 class Retry(Exception):
@@ -93,6 +95,19 @@ def _api(url, headers, method="GET", body=None):
 
 
 # VLC
+
+def vlc_port(settings=VLCRC):
+    """Le port choisi dans les réglages de VLC, 8080 par défaut. Rien d'autre n'y est lu."""
+    try:
+        with open(settings, encoding="utf-8", errors="replace") as lines:
+            for line in lines:
+                key, _, value = line.strip().partition("=")
+                if key == "http-port" and value.isdigit():
+                    return int(value)
+    except OSError:
+        pass
+    return 8080
+
 
 class Vlc:
     def __init__(self, password, port):
