@@ -15,12 +15,22 @@ macOS, VLC 3, Python 3.10 or later (`brew install python`), a Refract account an
 ## Installation
 
 ```bash
-git clone <repository address> vlc-refract
+git clone https://github.com/2803media/vlc-refract.git
 cd vlc-refract
 python3 vlc_refract.py setup
 ```
 
 `setup` asks for your language (French or English), shows where to get each key, checks it and stores it in the macOS Keychain. Nothing secret is written to the project folder.
+
+### VLC's web interface
+
+1. In VLC: Preferences, "Show All", Interface, Main interfaces, tick "Web".
+2. Below it, under Lua, choose a password (Lua HTTP).
+3. Save, then quit and reopen VLC.
+
+### The TMDB key
+
+Create a free account on [themoviedb.org](https://www.themoviedb.org), then request a key in [the API settings](https://www.themoviedb.org/settings/api). Either the "API Key" or the "API Read Access Token" works.
 
 ### The Refract key
 
