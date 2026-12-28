@@ -13,7 +13,9 @@ import time
 import uuid
 from pathlib import Path
 
+import i18n
 import services
+from i18n import tr
 from names import identify, is_video
 
 POLL_SECONDS = 10
@@ -91,22 +93,24 @@ def deliver(event, refract, tmdb_key):
     """Vrai si l'envoi est terminé (réussi ou abandonné)."""
     media = media_of(event)
     if event["kind"] == "progress" and time.time() - event["at"] > STALE_PROGRESS:
-        log.info("Position trop ancienne, abandonnée : %s", media)
+        log.info(tr("Position trop ancienne, abandonnée : %s", "Position too old, dropped: %s"), media)
         return True
     try:
         tmdb = services.tmdb_id(media, tmdb_key)
         identifier = refract.identifier(tmdb, media.is_series) if tmdb else None
         if not identifier:
-            log.warning("Titre non reconnu, rien envoyé : %s (fichier « %s »)", media, event["file"])
+            log.warning(tr("Titre non reconnu, rien envoyé : %s (fichier « %s »)",
+                           "Title not recognised, nothing sent: %s (file \"%s\")"), media, event["file"])
             return True
         refract.send(event, identifier)
     except services.Rejected as error:
-        log.error("Envoi abandonné pour %s : %s", media, error)
+        log.error(tr("Envoi abandonné pour %s : %s", "Gave up sending %s: %s"), media, error)
         return True
     except services.Retry as error:
-        log.warning("Envoi reporté pour %s : %s", media, error)
+        log.warning(tr("Envoi reporté pour %s : %s", "Will retry %s: %s"), media, error)
         return False
-    log.info("Envoyé : %s, %s", media, "vu" if event["kind"] == "watched" else f"reprise à {event['position']} s")
+    what = tr("vu", "watched") if event["kind"] == "watched" else tr("reprise à", "resume at") + f" {event['position']} s"
+    log.info(tr("Envoyé : %s, %s", "Sent: %s, %s"), media, what)
     return True
 
 
@@ -136,25 +140,25 @@ def run(dry_run, port, interval):
     refract_key = services.secret("refract")
     tmdb_key = services.secret("tmdb")
     if not password or not (dry_run or (refract_key and tmdb_key)):
-        sys.exit("Clés manquantes. Lancez d'abord : python3 vlc_refract.py setup")
+        sys.exit(tr("Clés manquantes. Lancez d'abord : ", "Missing keys. Run first: ") + "python3 vlc_refract.py setup")
     vlc = services.Vlc(password, port)
     refract = services.Refract(refract_key)
     session, queue = Session(), [] if dry_run else load_queue()
     next_try, refused = 0.0, False
-    log.info("En veille, en attente de VLC%s", " (essai à blanc)" if dry_run else "")
+    log.info(tr("En veille, en attente de VLC", "Waiting for VLC") + (tr(" (essai à blanc)", " (dry run)") if dry_run else ""))
     while True:
         try:
             item = vlc.now_playing()
             refused = False
         except services.Rejected as error:
             if not refused:
-                log.error("%s. Relancez « setup ».", error)
+                log.error(tr("%s. Relancez « setup ».", "%s. Run \"setup\" again."), error)
             item, refused = None, True
         now = time.time()
         events = session.update(item, now)
         for event in events:
             if dry_run:
-                log.info("À blanc, %s : %s", event["kind"], describe(event, tmdb_key))
+                log.info(tr("À blanc, %s : %s", "Dry run, %s: %s"), event["kind"], describe(event, tmdb_key))
             else:
                 enqueue(queue, event)
                 next_try = 0.0
@@ -170,14 +174,14 @@ def run(dry_run, port, interval):
 
 def describe(event, tmdb_key):
     media = media_of(event)
-    where = f"{media}, {event['position']} s sur {event['duration']} s"
+    where = f"{media}, {event['position']} s " + tr("sur", "of") + f" {event['duration']} s"
     if not tmdb_key:
-        return f"{where} (pas de clé TMDB, titre non vérifié)"
+        return f"{where} " + tr("(pas de clé TMDB, titre non vérifié)", "(no TMDB key, title not checked)")
     try:
         tmdb = services.tmdb_id(media, tmdb_key)
     except (services.Retry, services.Rejected) as error:
         return f"{where} ({error})"
-    return f"{where}, TMDB {tmdb}" if tmdb else f"{where}, non reconnu"
+    return f"{where}, TMDB {tmdb}" if tmdb else f"{where}, " + tr("non reconnu", "not recognised")
 
 
 def identify_files(paths):
@@ -190,33 +194,68 @@ def identify_files(paths):
         if tmdb_key:
             try:
                 tmdb = services.tmdb_id(media, tmdb_key)
-                found = f" -> TMDB {tmdb}" if tmdb else " -> non reconnu"
+                found = f" -> TMDB {tmdb}" if tmdb else " -> " + tr("non reconnu", "not recognised")
             except (services.Retry, services.Rejected) as error:
                 found = f" -> {error}"
         print(f"{path.name} : {media}{found}")
 
 
-STEPS = (
-    ("vlc", "Mot de passe de l'interface web de VLC", """
+def steps():
+    return (
+        ("vlc", tr("Mot de passe de l'interface web de VLC", "VLC web interface password"), tr("""
 1. Dans VLC : Réglages, « Tout afficher », Interface, Interfaces principales, cochez « Web ».
 2. Dessous, dans Lua, choisissez un mot de passe (Lua HTTP).
-3. Enregistrez, puis quittez et rouvrez VLC."""),
-    ("refract", "Clé personnelle Refract (rfk_…)", """
-1. Dans Refract : Integrations, « Access and connected apps ».
-2. Créez une clé avec les droits profile:read, library:read et history:write.
-3. Copiez-la : elle ne s'affiche qu'une fois."""),
-    ("tmdb", "Clé API TMDB ou jeton de lecture", """
+3. Enregistrez, puis quittez et rouvrez VLC.""", """
+1. In VLC: Preferences, "Show All", Interface, Main interfaces, tick "Web".
+2. Below it, under Lua, choose a password (Lua HTTP).
+3. Save, then quit and reopen VLC.""")),
+        ("refract", tr("Clé personnelle Refract (rfk_…)", "Refract personal key (rfk_…)"), tr("""
+1. Dans Refract : Integrations, « Access and connected apps », puis « Créer une clé ».
+2. Nom : vlc-refract
+3. Activez seulement ces autorisations :
+     [x] Voir ta bibliothèque et le statut de chaque titre
+     [ ] Ajouter, retirer et déplacer des titres (à DÉSACTIVER)
+     [x] Voir ce que tu as regardé et quand
+     [x] Marquer des épisodes et des films comme vus
+     [x] Voir ton profil public
+     [ ] Notes et listes (les quatre autres)
+4. Copiez la clé : elle ne s'affiche qu'une fois.""", """
+1. In Refract: Integrations, "Access and connected apps", then create a key.
+2. Name: vlc-refract
+3. Turn on these permissions only:
+     [x] View your library and each title's status (library:read)
+     [ ] Add, remove and move titles (turn it OFF)
+     [x] View what you watched and when (history:read)
+     [x] Mark episodes and films as watched (history:write)
+     [x] View your public profile (profile:read)
+     [ ] Ratings and lists (the other four)
+4. Copy the key: it is shown only once.""")),
+        ("tmdb", tr("Clé API TMDB ou jeton de lecture", "TMDB API key or read access token"), tr("""
 1. Créez un compte gratuit sur https://www.themoviedb.org
 2. Ouvrez https://www.themoviedb.org/settings/api et demandez une clé.
-3. Copiez la « clé API » ou le « jeton d'accès en lecture »."""),
-)
+3. Copiez la « clé API » ou le « jeton d'accès en lecture ».""", """
+1. Create a free account on https://www.themoviedb.org
+2. Open https://www.themoviedb.org/settings/api and request a key.
+3. Copy the "API Key" or the "API Read Access Token".""")),
+    )
+
+
+def choose_language():
+    while True:
+        answer = input(f"Langue / Language [fr/en] ({i18n.language}) : ").strip().lower() or i18n.language
+        if answer in i18n.LANGUAGES:
+            i18n.save(answer)
+            return
 
 
 def setup(port):
-    print("Les valeurs saisies ne s'affichent pas. Entrée seule : garder la valeur actuelle, ou passer.")
-    for account, label, help_text in STEPS:
+    choose_language()
+    print(tr("Les valeurs saisies ne s'affichent pas. Entrée seule : garder la valeur actuelle, ou passer.",
+             "What you type is hidden. Press Enter alone to keep the current value, or to skip."))
+    for account, label, help_text in steps():
         current = services.secret(account)
-        print(f"\n{label}{' (déjà enregistré)' if current else ''}{help_text}")
+        saved = tr(" (déjà enregistré)", " (already saved)") if current else ""
+        print(f"\n{label}{saved}{help_text}")
         while True:
             value = getpass.getpass("> ").strip()
             if not value:
@@ -225,13 +264,14 @@ def setup(port):
             print(f"  {message}")
             if valid is not False:
                 services.store_secret(account, value)
-                print("  enregistré dans le trousseau")
+                print(tr("  enregistré dans le trousseau", "  saved in the Keychain"))
                 break
-    missing = [label for account, label, _ in STEPS if not services.secret(account)]
+    missing = [label for account, label, _ in steps() if not services.secret(account)]
     if missing:
-        print("\nIl manque encore : " + ", ".join(missing))
+        print(tr("\nIl manque encore : ", "\nStill missing: ") + ", ".join(missing))
     else:
-        print("\nTout est prêt. Essai sans rien envoyer : python3 vlc_refract.py run --dry-run")
+        print(tr("\nTout est prêt. Essai sans rien envoyer : ", "\nAll set. Try it without sending anything: ")
+              + "python3 vlc_refract.py run --dry-run")
 
 
 def launchctl(*arguments, check=True):
@@ -251,28 +291,30 @@ def install():
     domain = f"gui/{os.getuid()}"
     launchctl("bootout", f"{domain}/{LABEL}", check=False)
     launchctl("bootstrap", domain, str(PLIST))
-    print(f"Démarrage automatique installé. Journal : {LOG}")
+    print(tr("Démarrage automatique installé. Journal : ", "Automatic start installed. Log: ") + str(LOG))
 
 
 def uninstall():
     launchctl("bootout", f"gui/{os.getuid()}/{LABEL}", check=False)
     PLIST.unlink(missing_ok=True)
-    print("Démarrage automatique retiré.")
+    print(tr("Démarrage automatique retiré.", "Automatic start removed."))
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    i18n.load()
+    parser = argparse.ArgumentParser(description=tr(__doc__, "Sends what VLC plays on this Mac to Refract."))
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, text in (("setup", "enregistrer les clés"), ("install", "démarrer avec la session"),
-                       ("uninstall", "retirer le démarrage automatique")):
+    for name, text in (("setup", tr("langue et clés", "language and keys")),
+                       ("install", tr("démarrer avec la session", "start at login")),
+                       ("uninstall", tr("retirer le démarrage automatique", "remove automatic start"))):
         command = commands.add_parser(name, help=text)
         if name == "setup":
             command.add_argument("--port", type=int, default=8080)
-    runner = commands.add_parser("run", help="suivre VLC")
-    runner.add_argument("--dry-run", action="store_true", help="ne rien envoyer à Refract")
+    runner = commands.add_parser("run", help=tr("suivre VLC", "follow VLC"))
+    runner.add_argument("--dry-run", action="store_true", help=tr("ne rien envoyer à Refract", "send nothing to Refract"))
     runner.add_argument("--port", type=int, default=8080)
     runner.add_argument("--interval", type=float, default=POLL_SECONDS)
-    checker = commands.add_parser("identify", help="tester la reconnaissance de fichiers")
+    checker = commands.add_parser("identify", help=tr("tester la reconnaissance de fichiers", "test how files are recognised"))
     checker.add_argument("files", nargs="+")
     options = parser.parse_args()
 

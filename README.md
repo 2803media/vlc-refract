@@ -2,7 +2,7 @@
 
 Envoie à [Refract](https://getrefract.app) ce que vous regardez dans VLC sur Mac.
 
-*Scrobble what you watch in VLC on macOS to Refract. Python standard library only. The messages are in French.*
+*Scrobble what you watch in VLC on macOS to Refract. Python standard library only. [English below](#english).*
 
 - À la pause ou à l'arrêt : la position de reprise.
 - À 90 % : « vu ».
@@ -20,7 +20,22 @@ cd vlc-refract
 python3 vlc_refract.py setup
 ```
 
-`setup` indique où obtenir chaque clé, la vérifie et la range dans le trousseau du Mac. Rien n'est écrit dans le dossier du projet.
+`setup` demande la langue (français ou anglais), indique où obtenir chaque clé, la vérifie et la range dans le trousseau du Mac. Rien n'est écrit dans le dossier du projet.
+
+### La clé Refract
+
+Dans Refract : Integrations, « Access and connected apps », puis « Créer une clé », nommée par exemple `vlc-refract`.
+
+| Autorisation | Réglage |
+|---|---|
+| Voir ta bibliothèque et le statut de chaque titre | activé |
+| Ajouter, retirer et déplacer des titres dans ta bibliothèque | **désactivé** |
+| Voir ce que tu as regardé et quand | activé |
+| Marquer des épisodes et des films comme vus | activé |
+| Voir ton profil public | activé |
+| Notes et listes (les quatre autres) | désactivé |
+
+La clé ne s'affiche qu'une fois.
 
 Essayez d'abord sans rien envoyer à Refract, en lisant une vidéo dans VLC :
 
@@ -76,3 +91,19 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 Projet indépendant, sans lien avec Refract, TMDB ou VideoLAN.
 
 Licence [MIT](LICENSE).
+
+## English
+
+Sends what you watch in VLC on macOS to Refract: the resume position on pause or stop, and "watched" at 90%.
+
+Needs macOS, VLC 3, Python 3.10+, a Refract account and a TMDB account.
+
+```bash
+python3 vlc_refract.py setup              # language, VLC password, Refract key, TMDB key
+python3 vlc_refract.py run --dry-run      # sends nothing to Refract
+python3 vlc_refract.py install            # start at login
+```
+
+Refract key permissions: turn on `library:read`, `history:read`, `history:write` and `profile:read`. Leave `library:write`, ratings and lists off.
+
+Titles are read from file names (`Dune Part Two (2024).mkv`, `Silo.S02E03.mkv`). When in doubt, nothing is sent. No telemetry.

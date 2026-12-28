@@ -9,6 +9,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+from i18n import tr
+
 SERVICE = "vlc-refract"
 REFRACT = "https://getrefract.app/v1"
 TMDB = "https://api.themoviedb.org/3"
@@ -55,12 +57,13 @@ def check(account, value, port):
             _http(f"{TMDB}/configuration{query}", headers)
     except urllib.error.HTTPError as error:
         if error.code in (401, 403):
-            return False, "refusé, vérifiez la valeur et les droits, puis recommencez"
-        return None, f"impossible à vérifier (HTTP {error.code})"
+            return False, tr("refusé, vérifiez la valeur et les droits, puis recommencez",
+                             "rejected, check the value and its permissions, then try again")
+        return None, tr("impossible à vérifier", "could not be checked") + f" (HTTP {error.code})"
     except (OSError, ValueError):
-        hint = " : ouvrez VLC pour le tester" if account == "vlc" else ""
-        return None, f"impossible à vérifier{hint}"
-    return True, "vérifié"
+        hint = tr(" : ouvrez VLC pour le tester", ": open VLC to test it") if account == "vlc" else ""
+        return None, tr("impossible à vérifier", "could not be checked") + hint
+    return True, tr("vérifié", "checked")
 
 
 def _http(url, headers, method="GET", body=None, timeout=15):
@@ -79,14 +82,14 @@ def _api(url, headers, method="GET", body=None):
     except urllib.error.HTTPError as error:
         where = urllib.parse.urlsplit(url).netloc
         if error.code in (401, 403):
-            raise Retry(f"{where} refuse la clé (HTTP {error.code})") from None
+            raise Retry(f"{where} " + tr("refuse la clé", "rejects the key") + f" (HTTP {error.code})") from None
         if error.code in (408, 409, 429) or error.code >= 500:
-            raise Retry(f"{where} indisponible (HTTP {error.code})") from None
+            raise Retry(f"{where} " + tr("indisponible", "unavailable") + f" (HTTP {error.code})") from None
         if method == "DELETE" and error.code == 404:
             return {}
-        raise Rejected(f"{where} a répondu HTTP {error.code}") from None
+        raise Rejected(f"{where} " + tr("a répondu", "answered") + f" HTTP {error.code}") from None
     except (OSError, ValueError) as error:
-        raise Retry(f"réseau : {type(error).__name__}") from None
+        raise Retry(tr("réseau : ", "network: ") + type(error).__name__) from None
 
 
 # VLC
@@ -106,7 +109,7 @@ class Vlc:
             playlist = _http(f"{self.base}/playlist.json", self.headers, timeout=5)
         except urllib.error.HTTPError as error:
             if error.code == 401:
-                raise Rejected("VLC refuse le mot de passe") from None
+                raise Rejected(tr("VLC refuse le mot de passe", "VLC rejects the password")) from None
             return None
         except (OSError, ValueError):
             return None
