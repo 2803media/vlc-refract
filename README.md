@@ -49,7 +49,7 @@ Puis installez le démarrage automatique avec la session :
 python3 vlc_refract.py install
 ```
 
-L'outil reste en veille tant que VLC est fermé. Pour le retirer : `python3 vlc_refract.py uninstall`. Ne déplacez pas le dossier après `install`, ou relancez `install`.
+L'outil reste en veille tant que VLC est fermé. Pour le retirer : `python3 vlc_refract.py uninstall`. `install` copie l'outil dans `~/Library/Application Support/vlc-refract/app` : relancez-le après une mise à jour.
 
 Journal : `~/Library/Logs/vlc-refract.log`.
 

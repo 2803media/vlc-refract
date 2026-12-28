@@ -7,6 +7,7 @@ import logging
 import logging.handlers
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
 import time
@@ -314,10 +315,16 @@ def launchctl(*arguments, check=True):
 
 
 def install():
+    # macOS peut interdire à une tâche de fond de lire « Documents » : on en exécute une copie.
+    application = SUPPORT / "app"
+    application.mkdir(parents=True, exist_ok=True)
+    for source in ("vlc_refract.py", "services.py", "names.py", "i18n.py"):
+        shutil.copyfile(Path(__file__).resolve().with_name(source), application / source)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     PLIST.write_bytes(plistlib.dumps({
         "Label": LABEL,
-        "ProgramArguments": [sys.executable, str(Path(__file__).resolve()), "run"],
+        # « python3 » du PATH survit aux mises à jour, contrairement au chemin versionné.
+        "ProgramArguments": [shutil.which("python3") or sys.executable, str(application / "vlc_refract.py"), "run"],
         "RunAtLoad": True,
         "KeepAlive": {"SuccessfulExit": False},
         "ThrottleInterval": 60,
@@ -332,6 +339,7 @@ def install():
 def uninstall():
     launchctl("bootout", f"gui/{os.getuid()}/{LABEL}", check=False)
     PLIST.unlink(missing_ok=True)
+    shutil.rmtree(SUPPORT / "app", ignore_errors=True)
     print(tr("Démarrage automatique retiré.", "Automatic start removed."))
 
 
