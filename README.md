@@ -1,111 +1,96 @@
 # vlc-refract
 
-Envoie à [Refract](https://getrefract.app) ce que vous regardez dans VLC sur Mac.
+Sends what you watch in VLC on macOS to [Refract](https://getrefract.app). Python standard library only.
 
-*Scrobble what you watch in VLC on macOS to Refract. Python standard library only. [English below](#english).*
+*[Version française](README.fr.md)*
 
-- À la pause ou à l'arrêt : la position de reprise.
-- À 90 % : « vu ».
-- Sans réseau, les envois sont gardés et repris plus tard. Une position vieille de plus de 6 heures est abandonnée.
+- On pause or stop: the resume position.
+- At 90%: "watched".
+- Offline, sends are kept and retried later. A position older than 6 hours is dropped.
 
-## Prérequis
+## Requirements
 
-macOS, VLC 3, Python 3.10 ou plus (`brew install python`), un compte Refract et un compte TMDB.
+macOS, VLC 3, Python 3.10 or later (`brew install python`), a Refract account and a TMDB account.
 
 ## Installation
 
 ```bash
-git clone <adresse de ce dépôt> vlc-refract
+git clone <repository address> vlc-refract
 cd vlc-refract
 python3 vlc_refract.py setup
 ```
 
-`setup` demande la langue (français ou anglais), indique où obtenir chaque clé, la vérifie et la range dans le trousseau du Mac. Rien n'est écrit dans le dossier du projet.
+`setup` asks for your language (French or English), shows where to get each key, checks it and stores it in the macOS Keychain. Nothing secret is written to the project folder.
 
-### La clé Refract
+### The Refract key
 
-Dans Refract : Integrations, « Access and connected apps », puis « Créer une clé », nommée par exemple `vlc-refract`.
+In Refract: Integrations, "Access and connected apps", then create a key, for example named `vlc-refract`.
 
-| Autorisation | Réglage |
+| Permission | Setting |
 |---|---|
-| Voir ta bibliothèque et le statut de chaque titre | activé |
-| Ajouter, retirer et déplacer des titres dans ta bibliothèque | **désactivé** |
-| Voir ce que tu as regardé et quand | activé |
-| Marquer des épisodes et des films comme vus | activé |
-| Voir ton profil public | activé |
-| Notes et listes (les quatre autres) | désactivé |
+| View your library (`library:read`) | on |
+| Add, remove and move titles (`library:write`) | **off** |
+| View what you watched and when (`history:read`) | on |
+| Mark episodes and films as watched (`history:write`) | on |
+| View your public profile (`profile:read`) | on |
+| Ratings and lists | off |
 
-La clé ne s'affiche qu'une fois.
+The key is shown only once.
 
-Essayez d'abord sans rien envoyer à Refract, en lisant une vidéo dans VLC :
+First try without sending anything to Refract, while playing a video in VLC:
 
 ```bash
 python3 vlc_refract.py run --dry-run
 ```
 
-Puis installez le démarrage automatique avec la session :
+Then start the tool automatically at login:
 
 ```bash
 python3 vlc_refract.py install
 ```
 
-L'outil reste en veille tant que VLC est fermé. Pour le retirer : `python3 vlc_refract.py uninstall`. `install` copie l'outil dans `~/Library/Application Support/vlc-refract/app` : relancez-le après une mise à jour.
+It stays idle while VLC is closed. To remove it: `python3 vlc_refract.py uninstall`. `install` copies the tool to `~/Library/Application Support/vlc-refract/app`, so run it again after an update.
 
-Journal : `~/Library/Logs/vlc-refract.log`.
+Log: `~/Library/Logs/vlc-refract.log`.
 
-## Noms de fichiers
+## File names
 
-Refract ne cherche pas par titre : l'outil lit le nom du fichier, le cherche sur TMDB, puis demande la fiche à Refract.
+Refract cannot search by title, so the tool reads the file name, looks it up on TMDB, then asks Refract for the matching entry.
 
-- Film : `Dune Part Two (2024).mkv`
-- Épisode : `Silo.S02E03.mkv`, ou `Silo/Saison 2/03.mkv`
+- Film: `Dune Part Two (2024).mkv`
+- Episode: `Silo.S02E03.mkv`, or `Silo/Season 2/03.mkv`
 
-Au moindre doute, rien n'est envoyé. Pour tester vos fichiers :
+When in doubt, nothing is sent. To test your files:
 
 ```bash
 python3 vlc_refract.py identify ~/Movies/*.mkv
 ```
 
-## Règles
+## Rules
 
-- Les fichiers de moins de 5 minutes et les fichiers audio sont ignorés.
-- Il faut avoir réellement lu 1 minute pour envoyer une position, 2 minutes pour marquer « vu ».
-- VLC ne reprend pas là où un autre appareil s'est arrêté : l'envoi va du Mac vers Refract seulement.
+- Files shorter than 5 minutes and audio files are ignored.
+- You need 1 minute of actual playback before a position is sent, 2 minutes before "watched". Skipping does not count.
+- VLC does not resume where another device stopped: data only goes from the Mac to Refract.
+- If Refract is linked to Trakt, new entries reach Trakt at Refract's next sync, not instantly.
 
-## Vie privée
+## Privacy
 
-L'outil ne parle qu'à VLC (sur votre Mac, `127.0.0.1`), à TMDB (le titre lu dans le nom du fichier) et à Refract. Aucune télémétrie.
+The tool only talks to VLC (on your Mac, `127.0.0.1`), TMDB (the title read from the file name) and Refract. No telemetry.
 
-Le port choisi dans les réglages de VLC est lu automatiquement (`--port` pour en forcer un autre).
+The port set in VLC is read automatically (`--port` forces another one).
 
-L'interface web de VLC peut écouter sur tout le réseau local. Choisissez un mot de passe solide, ou limitez-la à votre Mac avec le réglage « HTTP server address » mis à `127.0.0.1`.
+VLC's web interface may listen on your whole local network. Pick a strong password, or restrict it to your Mac by setting "HTTP server address" to `127.0.0.1`.
 
-## Développement
+## Development
 
 ```bash
 python3 -m unittest
 ```
 
-## Mentions
+## Notices
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Projet indépendant, sans lien avec Refract, TMDB ou VideoLAN.
+Independent project, not affiliated with Refract, TMDB or VideoLAN.
 
-Licence [MIT](LICENSE).
-
-## English
-
-Sends what you watch in VLC on macOS to Refract: the resume position on pause or stop, and "watched" at 90%.
-
-Needs macOS, VLC 3, Python 3.10+, a Refract account and a TMDB account.
-
-```bash
-python3 vlc_refract.py setup              # language, VLC password, Refract key, TMDB key
-python3 vlc_refract.py run --dry-run      # sends nothing to Refract
-python3 vlc_refract.py install            # start at login
-```
-
-Refract key permissions: turn on `library:read`, `history:read`, `history:write` and `profile:read`. Leave `library:write`, ratings and lists off.
-
-Titles are read from file names (`Dune Part Two (2024).mkv`, `Silo.S02E03.mkv`). When in doubt, nothing is sent. No telemetry.
+[MIT](LICENSE) licence.
