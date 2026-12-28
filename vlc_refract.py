@@ -215,7 +215,7 @@ def run(dry_run, port, interval):
     vlc = services.Vlc(password, port)
     refract = services.Refract(refract_key)
     session, queue = Session(), [] if dry_run else load_queue()
-    next_try, refused, unreachable = 0.0, False, False
+    next_try, refused, unreachable = 0.0, False, 0
     seen = load_seen()
     log.info(tr("En veille, en attente de VLC", "Waiting for VLC") + (tr(" (essai à blanc)", " (dry run)") if dry_run else ""))
     while True:
@@ -227,14 +227,15 @@ def run(dry_run, port, interval):
                 log.error(tr("%s. Relancez « setup ».", "%s. Run \"setup\" again."), error)
             item, refused = None, True
         if not vlc.reachable and vlc_is_open():
-            if not unreachable:
+            unreachable += 1
+            # Attendre le troisième essai : VLC reste « ouvert » un instant quand on le quitte.
+            if unreachable == 3:
                 log.warning(tr("VLC est ouvert mais son interface web ne répond pas sur le port %s. "
                                "Cochez « Web » dans ses réglages puis relancez VLC.",
                                "VLC is open but its web interface does not answer on port %s. "
                                "Tick \"Web\" in its settings, then restart VLC."), port)
-            unreachable = True
         else:
-            unreachable = False
+            unreachable = 0
         now = time.time()
         before = session.item
         events = session.update(item, now)
