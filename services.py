@@ -114,9 +114,11 @@ class Vlc:
         token = base64.b64encode(f":{password}".encode()).decode()
         self.headers = {"Authorization": f"Basic {token}"}
         self.base = f"http://127.0.0.1:{port}/requests"
+        self.reachable = True
 
     def now_playing(self):
         """Ce que VLC lit, ou None si VLC est fermé ou ne lit rien."""
+        self.reachable = True
         try:
             status = _http(f"{self.base}/status.json", self.headers, timeout=5)
             if status.get("state") not in ("playing", "paused"):
@@ -127,6 +129,7 @@ class Vlc:
                 raise Rejected(tr("VLC refuse le mot de passe", "VLC rejects the password")) from None
             return None
         except (OSError, ValueError):
+            self.reachable = False
             return None
         meta = status.get("information", {}).get("category", {}).get("meta", {})
         uri = _current_uri(playlist) or ""

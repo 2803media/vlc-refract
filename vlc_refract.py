@@ -67,6 +67,19 @@ class Session:
             events += self._progress(item, now)
         return events
 
+    def held_back(self):
+        """Pourquoi une pause n'envoie rien, pour le dire à l'écran."""
+        item = self.item
+        if self.watched:
+            return tr("déjà marqué « vu »", "already marked as watched")
+        if item["position"] >= item["duration"] * WATCHED_AT:
+            return tr(f"au-delà de 90 %, « vu » demande {MIN_PLAYED_WATCHED} s de lecture suivie",
+                      f"past 90%, watched needs {MIN_PLAYED_WATCHED} s of actual playback")
+        if self.played < MIN_PLAYED_PROGRESS:
+            return tr(f"moins de {MIN_PLAYED_PROGRESS} s de lecture suivie",
+                      f"less than {MIN_PLAYED_PROGRESS} s of actual playback")
+        return tr("position déjà envoyée", "position already sent")
+
     def _progress(self, item, now):
         position = int(item["position"])
         if (self.watched or self.played < MIN_PLAYED_PROGRESS or position == self.sent_position
@@ -135,6 +148,10 @@ def save_queue(queue):
     temporary.replace(QUEUE)
 
 
+def vlc_is_open():
+    return subprocess.run(["/usr/bin/pgrep", "-x", "VLC"], capture_output=True).returncode == 0
+
+
 def run(dry_run, port, interval):
     password = services.secret("vlc")
     refract_key = services.secret("refract")
@@ -144,7 +161,7 @@ def run(dry_run, port, interval):
     vlc = services.Vlc(password, port)
     refract = services.Refract(refract_key)
     session, queue = Session(), [] if dry_run else load_queue()
-    next_try, refused = 0.0, False
+    next_try, refused, unreachable = 0.0, False, False
     log.info(tr("En veille, en attente de VLC", "Waiting for VLC") + (tr(" (essai à blanc)", " (dry run)") if dry_run else ""))
     while True:
         try:
@@ -154,8 +171,26 @@ def run(dry_run, port, interval):
             if not refused:
                 log.error(tr("%s. Relancez « setup ».", "%s. Run \"setup\" again."), error)
             item, refused = None, True
+        if not vlc.reachable and vlc_is_open():
+            if not unreachable:
+                log.warning(tr("VLC est ouvert mais son interface web ne répond pas sur le port %s. "
+                               "Cochez « Web » dans ses réglages puis relancez VLC.",
+                               "VLC is open but its web interface does not answer on port %s. "
+                               "Tick \"Web\" in its settings, then restart VLC."), port)
+            unreachable = True
+        else:
+            unreachable = False
         now = time.time()
+        before = session.item
         events = session.update(item, now)
+        current = session.item
+        if current:
+            media = identify(current["folder"], current["name"])
+            if not before or before["key"] != current["key"]:
+                log.info(tr("Lecture suivie : %s, à %s s sur %s s", "Following: %s, at %s s of %s s"),
+                         media, int(current["position"]), int(current["duration"]))
+            elif before["state"] == "playing" and current["state"] == "paused" and not events:
+                log.info(tr("Pause, rien à envoyer : %s", "Paused, nothing to send: %s"), session.held_back())
         for event in events:
             if dry_run:
                 log.info(tr("À blanc, %s : %s", "Dry run, %s: %s"), event["kind"], describe(event, tmdb_key))
