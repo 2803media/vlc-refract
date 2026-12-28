@@ -1,0 +1,108 @@
+import time
+import unittest
+from unittest import mock
+
+import services
+import vlc_refract
+from names import MediaName, identify
+
+
+def item(position, state="playing", key="a", duration=6000, name="Dune (2021).mkv"):
+    return {"key": key, "name": name, "folder": "/films", "state": state,
+            "position": position, "duration": duration}
+
+
+def play(session, start, seconds, now=0, **kwargs):
+    events = []
+    for step in range(0, seconds + 1, 10):
+        events += session.update(item(start + step, **kwargs), now + step)
+    return events
+
+
+class Names(unittest.TestCase):
+    def test_film(self):
+        self.assertEqual(MediaName("Dune Part Two", 2024), identify("", "Dune.Part.Two.2024.2160p.WEB-DL.mkv"))
+        self.assertEqual(MediaName("2001 A Space Odyssey", 1968), identify("", "2001 A Space Odyssey (1968).mkv"))
+
+    def test_episode(self):
+        self.assertEqual(MediaName("Silo", None, 2, 3), identify("", "Silo.S02E03.MULTI.1080p.mkv"))
+        self.assertEqual(MediaName("Silo", None, 2, 3), identify("/tv/Silo/Saison 2", "03.mkv"))
+        self.assertEqual(MediaName("Silo", None, 1, 1), identify("/tv/Silo/Season 1", "S01E01.mkv"))
+
+
+class Sessions(unittest.TestCase):
+    def test_pause_sends_position(self):
+        session = vlc_refract.Session()
+        self.assertEqual([], play(session, 0, 100))
+        events = session.update(item(100, "paused"), 110)
+        self.assertEqual(["progress"], [e["kind"] for e in events])
+        self.assertEqual([], session.update(item(100, "paused"), 120))
+
+    def test_closing_vlc_sends_position(self):
+        session = vlc_refract.Session()
+        play(session, 0, 100)
+        self.assertEqual([100], [e["position"] for e in session.update(None, 110)])
+
+    def test_watched_once_and_no_position_after(self):
+        session = vlc_refract.Session()
+        events = play(session, 5200, 400)
+        self.assertEqual(["watched"], [e["kind"] for e in events])
+        self.assertEqual([], session.update(None, 500))
+
+    def test_jumping_to_the_end_is_not_watched(self):
+        session = vlc_refract.Session()
+        session.update(item(0), 0)
+        self.assertEqual([], session.update(item(5900), 10))
+        self.assertEqual([], session.update(None, 20))
+
+    def test_short_look_keeps_the_tv_position(self):
+        session = vlc_refract.Session()
+        play(session, 0, 30)
+        self.assertEqual([], session.update(None, 40))
+
+    def test_music_and_trailers_ignored(self):
+        for kwargs in ({"name": "chanson.mp3"}, {"duration": 120}):
+            session = vlc_refract.Session()
+            play(session, 0, 100, **kwargs)
+            self.assertEqual([], session.update(None, 110))
+
+
+class Matching(unittest.TestCase):
+    def test_pick(self):
+        dune = {"id": 1, "title": "Dune", "release_date": "2021-09-15", "vote_count": 9000}
+        old = {"id": 2, "title": "Dune", "release_date": "1984-12-14", "vote_count": 3000}
+        self.assertEqual(1, services.pick([dune, old], MediaName("Dune", 2021)))
+        self.assertIsNone(services.pick([dune, old], MediaName("Dune")))
+        self.assertIsNone(services.pick([dune], MediaName("Dune Messiah")))
+
+
+class Delivery(unittest.TestCase):
+    def event(self, kind, season=None):
+        return {"id": "x", "kind": kind, "at": time.time(), "file": "f.mkv", "title": "T", "year": None,
+                "season": season, "episode": 2 if season else None, "position": 10, "duration": 1000}
+
+    def calls(self, event):
+        with mock.patch.object(services, "_api", return_value={}) as api:
+            services.Refract("k").send(event, "r1")
+        return [(c.args[2], c.args[0].removeprefix(services.REFRACT)) for c in api.call_args_list]
+
+    def test_paths(self):
+        self.assertEqual([("PUT", "/progress/movies/r1")], self.calls(self.event("progress")))
+        self.assertEqual([("POST", "/history/movies"), ("DELETE", "/progress/movies/r1")],
+                         self.calls(self.event("watched")))
+        self.assertEqual([("PUT", "/history/episodes/r1/1/2"), ("DELETE", "/progress/episodes/r1/1/2")],
+                         self.calls(self.event("watched", 1)))
+
+    def test_network_failure_is_kept(self):
+        with mock.patch.object(services, "tmdb_id", side_effect=services.Retry("réseau")):
+            self.assertFalse(vlc_refract.deliver(self.event("watched"), None, "k"))
+
+    def test_watched_replaces_pending_position(self):
+        queue = []
+        vlc_refract.enqueue(queue, self.event("progress"))
+        vlc_refract.enqueue(queue, self.event("watched"))
+        self.assertEqual(["watched"], [e["kind"] for e in queue])
+
+
+if __name__ == "__main__":
+    unittest.main()
