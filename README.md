@@ -66,6 +66,12 @@ It stays idle while VLC is closed. To remove it: `python3 vlc_refract.py uninsta
 
 Log: `~/Library/Logs/vlc-refract.log`.
 
+To see the last 20 sends (`-n 50` for more):
+
+```bash
+python3 vlc_refract.py history
+```
+
 ## Updates
 
 Once a day, the tool asks GitHub for the latest release. If there is a newer one, you get one macOS notification. Nothing is installed by itself:

@@ -138,6 +138,19 @@ class Updates(unittest.TestCase):
             self.assertEqual((2, 1), (latest.call_count, notify.call_count))
 
 
+class History(unittest.TestCase):
+    def test_lists_what_was_sent_from_the_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "tool.log"
+            log.write_text("2026-12-28 16:10:04,744 Sent: Silo S02E03, resume at 136 s\n"
+                           "2026-12-28 16:11:00,000 Waiting for VLC\n"
+                           "2026-12-29 15:38:28,835 Envoyé : Dune (2021), vu\n", encoding="utf-8")
+            with mock.patch.object(vlc_refract, "LOG", log), mock.patch.object(vlc_refract, "tr", lambda fr, en: en):
+                self.assertEqual(["2026-12-28 16:10  Silo S02E03, paused at 2:16",
+                                  "2026-12-29 15:38  Dune (2021), watched"], vlc_refract.history(20))
+                self.assertEqual(1, len(vlc_refract.history(1)))
+
+
 class Delivery(unittest.TestCase):
     def event(self, kind, season=None):
         return {"id": "x", "kind": kind, "at": time.time(), "file": "f.mkv", "title": "T", "year": None,

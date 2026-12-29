@@ -66,6 +66,12 @@ L'outil reste en veille tant que VLC est fermé. Pour le retirer : `python3 vlc_
 
 Journal : `~/Library/Logs/vlc-refract.log`.
 
+Pour voir les 20 derniers envois (`-n 50` pour en voir davantage) :
+
+```bash
+python3 vlc_refract.py history
+```
+
 ## Mises à jour
 
 Une fois par jour, l'outil demande à GitHub la dernière version publiée. S'il y en a une plus récente, vous recevez une notification macOS, une seule fois. Rien ne s'installe tout seul :

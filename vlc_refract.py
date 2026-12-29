@@ -7,6 +7,7 @@ import logging
 import logging.handlers
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -470,6 +471,27 @@ def uninstall():
     print(tr("Démarrage automatique retiré.", "Automatic start removed."))
 
 
+# Les lignes écrites par « deliver », en français ou en anglais selon la langue du moment.
+SENT_LINE = re.compile(r"^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d):\d\d,\d+ (?:Envoyé :|Sent:) (.+), "
+                       r"(?:(vu|watched)|(?:reprise à|resume at) (\d+) s)$")
+
+
+def history(count):
+    """Les derniers envois, relus dans le journal, du plus ancien au plus récent."""
+    sent = []
+    for path in (Path(f"{LOG}.1"), LOG):
+        try:
+            lines = path.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        for found in filter(None, map(SENT_LINE.match, lines)):
+            year, month, day, clock, media, watched, position = found.groups()
+            what = tr("vu", "watched") if watched else (
+                tr("pause à ", "paused at ") + "{}:{:02d}".format(*divmod(int(position), 60)))
+            sent.append(f"{tr(f'{day}/{month}/{year}', f'{year}-{month}-{day}')} {clock}  {media}, {what}")
+    return sent[-count:]
+
+
 def main():
     i18n.load()
     parser = argparse.ArgumentParser(description=tr(__doc__, "Sends what VLC plays on this Mac to Refract."))
@@ -489,6 +511,8 @@ def main():
     runner.add_argument("--dry-run", action="store_true", help=tr("ne rien envoyer à Refract", "send nothing to Refract"))
     runner.add_argument("--port", type=int)
     runner.add_argument("--interval", type=float, default=POLL_SECONDS)
+    past = commands.add_parser("history", help=tr("les derniers envois", "what was sent lately"))
+    past.add_argument("-n", "--number", type=int, default=20, help=tr("combien de lignes", "how many lines"))
     checker = commands.add_parser("identify", help=tr("tester la reconnaissance de fichiers", "test how files are recognised"))
     checker.add_argument("files", nargs="+")
     options = parser.parse_args()
@@ -506,6 +530,9 @@ def main():
             run(options.dry_run, options.port, options.interval)
         except KeyboardInterrupt:
             pass
+    elif options.command == "history":
+        lines = history(max(options.number, 1))
+        print("\n".join(lines) if lines else tr("Rien d'envoyé pour le moment.", "Nothing sent yet."))
     elif options.command == "identify":
         identify_files(options.files)
     elif options.command == "update":
