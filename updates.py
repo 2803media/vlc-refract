@@ -9,7 +9,7 @@ from pathlib import Path
 import i18n
 from i18n import tr
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 REPOSITORY = "2803media/vlc-refract"
 LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 STATE = Path.home() / "Library/Application Support/vlc-refract/update.json"
