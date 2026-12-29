@@ -27,12 +27,14 @@ MIN_PLAYED_PROGRESS = 60    # un coup d'œil ne doit pas écraser la reprise de 
 MIN_PLAYED_WATCHED = 120    # sauter à la fin ne vaut pas « vu »
 STALE_PROGRESS = 6 * 3600
 RESUME_GAP = 30             # un écart plus petit ne vaut pas un saut
+REFUSED_RETRY = 3600        # une clé refusée ne redevient pas bonne d'elle-même
 CLOCK_MARGIN = 60           # la dernière position envoyée par ce Mac n'est pas « plus récente »
 
 LABEL = "fr.media2803.vlc-refract"
 SUPPORT = Path.home() / "Library/Application Support/vlc-refract"
 QUEUE = SUPPORT / "pending.json"
 SEEN = SUPPORT / "seen.json"
+MARKED = SUPPORT / "marked.json"
 LOG = Path.home() / "Library/Logs/vlc-refract.log"
 PLIST = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
 
@@ -45,6 +47,7 @@ class Session:
     def __init__(self):
         self.item = None
         self.played = 0.0
+        self.played_before_end = 0.0
         self.watched = False
         self.sent_position = None
         self.seen = 0.0
@@ -63,6 +66,8 @@ class Session:
             moved = item["position"] - previous["position"]
             if 0 < moved <= (now - self.seen) * 4 + 5:
                 self.played += min(moved, now - self.seen)
+                if previous["position"] < previous["duration"] * WATCHED_AT:
+                    self.played_before_end += min(moved, now - self.seen)
         self.item, self.seen = item, now
         ended = item["position"] >= item["duration"] * WATCHED_AT
         if ended and not self.watched and self.played >= MIN_PLAYED_WATCHED:
@@ -99,6 +104,7 @@ class Session:
             "id": str(uuid.uuid4()), "kind": kind, "at": now, "file": item["name"],
             "title": media.title, "year": media.year, "season": media.season, "episode": media.episode,
             "position": int(item["position"]), "duration": int(item["duration"]),
+            "only_end": self.played_before_end < MIN_PLAYED_PROGRESS,
         }
 
 
@@ -124,6 +130,8 @@ def deliver(event, refract, tmdb_key):
     except services.Rejected as error:
         log.error(tr("Envoi abandonné pour %s : %s", "Gave up sending %s: %s"), media, error)
         return True
+    except services.KeyRefused:
+        raise
     except services.Retry as error:
         log.warning(tr("Envoi reporté pour %s : %s", "Will retry %s: %s"), media, error)
         return False
@@ -157,20 +165,26 @@ def title_key(media):
     return f"{media.title.lower()}|{media.year}|{media.season}|{media.episode}"
 
 
-def load_seen():
-    """Quand chaque titre a été vu pour la dernière fois sur ce Mac."""
+def already_counted(event, marked):
+    """La fin d'un film déjà marqué « vu » par ce Mac : la renvoyer compterait un second visionnage."""
+    return (event["kind"] == "watched" and event["season"] is None and event["only_end"]
+            and title_key(media_of(event)) in marked)
+
+
+def load_times(path):
+    """Un instant par titre : la dernière lecture (SEEN) ou le dernier « vu » envoyé (MARKED) sur ce Mac."""
     try:
-        return json.loads(SEEN.read_text())
+        return json.loads(path.read_text())
     except (OSError, ValueError):
         return {}
 
 
-def save_seen(seen):
+def save_times(path, times):
     SUPPORT.mkdir(parents=True, exist_ok=True)
-    recent = dict(sorted(seen.items(), key=lambda entry: entry[1])[-500:])
-    temporary = SEEN.with_suffix(".tmp")
+    recent = dict(sorted(times.items(), key=lambda entry: entry[1])[-500:])
+    temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(recent))
-    temporary.replace(SEEN)
+    temporary.replace(path)
 
 
 def resume_point(item, found, last_seen):
@@ -216,8 +230,8 @@ def run(dry_run, port, interval):
     vlc = services.Vlc(password, port)
     refract = services.Refract(refract_key)
     session, queue = Session(), [] if dry_run else load_queue()
-    next_try, refused, unreachable = 0.0, False, 0
-    seen = load_seen()
+    next_try, refused, unreachable, key_refused = 0.0, False, 0, False
+    seen, marked = load_times(SEEN), load_times(MARKED)
     log.info(tr("En veille, en attente de VLC", "Waiting for VLC") + (tr(" (essai à blanc)", " (dry run)") if dry_run else ""))
     while True:
         try:
@@ -254,20 +268,42 @@ def run(dry_run, port, interval):
                 log.info(tr("Pause, rien à envoyer : %s", "Paused, nothing to send: %s"), session.held_back())
             if not dry_run:
                 seen[title_key(media)] = now
-                save_seen(seen)
+                save_times(SEEN, seen)
         for event in events:
-            if dry_run:
+            if already_counted(event, marked):
+                log.info(tr("Fin d'un film déjà marqué « vu », rien envoyé : %s",
+                            "End of a film already marked as watched, nothing sent: %s"), media_of(event))
+            elif dry_run:
                 log.info(tr("À blanc, %s : %s", "Dry run, %s: %s"), event["kind"], describe(event, tmdb_key))
             else:
                 enqueue(queue, event)
                 next_try = 0.0
+                if event["kind"] == "watched":
+                    marked[title_key(media_of(event))] = now
+                    save_times(MARKED, marked)
         if events and not dry_run:
             save_queue(queue)
+        if key_refused:
+            keys = services.secret("refract"), services.secret("tmdb")
+            if all(keys) and keys != (refract_key, tmdb_key):
+                refract_key, tmdb_key = keys
+                refract = services.Refract(refract_key)
+                next_try, key_refused = 0.0, False
         if queue and now >= next_try:
-            while queue and deliver(queue[0], refract, tmdb_key):
-                queue.pop(0)
-                save_queue(queue)
             next_try = now + 60
+            try:
+                while queue and deliver(queue[0], refract, tmdb_key):
+                    queue.pop(0)
+                    save_queue(queue)
+                    key_refused = False
+            except services.KeyRefused as error:
+                next_try = now + REFUSED_RETRY
+                if not key_refused:
+                    message = f"{error}. " + tr("Envois gardés : relancez « setup » pour changer la clé.",
+                                                "Nothing is lost: run \"setup\" again to change the key.")
+                    log.error(message)
+                    updates.notify(message)
+                key_refused = True
         if not dry_run:
             updates.check(now)
         time.sleep(interval)
