@@ -1,6 +1,8 @@
-# vlc-refract
+# VLC for Refract
 
 Envoie à [Refract](https://getrefract.app) ce que vous regardez dans VLC sur Mac.
+
+Outil non officiel pour VLC, fonctionne avec Refract. Sans lien avec VideoLAN ni Refract.
 
 *Scrobble what you watch in VLC on macOS to Refract. Python standard library only. [English version](README.md).*
 
@@ -35,7 +37,7 @@ Créez un compte gratuit sur [themoviedb.org](https://www.themoviedb.org), puis 
 
 ### La clé Refract
 
-Dans Refract : Paramètres, Connexions, Clés personnelles, « Créer une clé », nommée par exemple `vlc-refract`.
+Dans Refract : Paramètres, Connexions, Clés personnelles, « Créer une clé », nommée par exemple `VLC for Refract`.
 
 | Autorisation | Réglage |
 |---|---|

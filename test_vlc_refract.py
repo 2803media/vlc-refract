@@ -60,6 +60,7 @@ class Sessions(unittest.TestCase):
         the_end = play(vlc_refract.Session(), 5650, 300)[-1]
         self.assertTrue(vlc_refract.already_counted(the_end, marked))
         self.assertFalse(vlc_refract.already_counted(the_end, {}))    # le début vu ailleurs, sur la télé
+        self.assertFalse(vlc_refract.already_counted({**the_end, "at": 31 * 86400}, marked))  # un mois après
         self.assertFalse(vlc_refract.already_counted(evening, marked))   # le film entier revu
 
     def test_jumping_to_the_end_is_not_watched(self):

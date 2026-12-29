@@ -1,6 +1,8 @@
-# vlc-refract
+# VLC for Refract
 
 Sends what you watch in VLC on macOS to [Refract](https://getrefract.app). Python standard library only.
+
+Unofficial tool for VLC, works with Refract. Not affiliated with VideoLAN or Refract.
 
 *[Version française](README.fr.md)*
 
@@ -35,7 +37,7 @@ Create a free account on [themoviedb.org](https://www.themoviedb.org), then requ
 
 ### The Refract key
 
-In Refract: Settings, Connections, Personal keys (under "Apps & API"), "Create a key", for example named `vlc-refract`.
+In Refract: Settings, Connections, Personal keys (under "Apps & API"), "Create a key", for example named `VLC for Refract`.
 
 | Permission | Setting |
 |---|---|

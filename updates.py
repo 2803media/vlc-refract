@@ -9,7 +9,7 @@ from pathlib import Path
 import i18n
 from i18n import tr
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 REPOSITORY = "2803media/vlc-refract"
 LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 STATE = Path.home() / "Library/Application Support/vlc-refract/update.json"
@@ -34,7 +34,7 @@ def latest():
 def notify(message):
     # Le texte passe en argument, il n'est jamais interprété comme du script.
     subprocess.run(["/usr/bin/osascript", "-e", "on run argv",
-                    "-e", 'display notification (item 1 of argv) with title "vlc-refract"',
+                    "-e", 'display notification (item 1 of argv) with title "VLC for Refract"',
                     "-e", "end run", message], capture_output=True)
 
 

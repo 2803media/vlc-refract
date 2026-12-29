@@ -28,6 +28,7 @@ MIN_PLAYED_WATCHED = 120    # sauter à la fin ne vaut pas « vu »
 STALE_PROGRESS = 6 * 3600
 RESUME_GAP = 30             # un écart plus petit ne vaut pas un saut
 REFUSED_RETRY = 3600        # une clé refusée ne redevient pas bonne d'elle-même
+MARKED_FOR = 30 * 86400     # au-delà, revoir la fin d'un film est un nouveau visionnage
 CLOCK_MARGIN = 60           # la dernière position envoyée par ce Mac n'est pas « plus récente »
 
 LABEL = "fr.media2803.vlc-refract"
@@ -168,7 +169,7 @@ def title_key(media):
 def already_counted(event, marked):
     """La fin d'un film déjà marqué « vu » par ce Mac : la renvoyer compterait un second visionnage."""
     return (event["kind"] == "watched" and event["season"] is None and event["only_end"]
-            and title_key(media_of(event)) in marked)
+            and event["at"] - marked.get(title_key(media_of(event)), float("-inf")) < MARKED_FOR)
 
 
 def load_times(path):
@@ -348,7 +349,7 @@ def steps():
 3. Save, then quit and reopen VLC.""")),
         ("refract", tr("Clé personnelle Refract (rfk_…)", "Refract personal key (rfk_…)"), tr("""
 1. Dans Refract : Paramètres, Connexions, Clés personnelles, « Créer une clé ».
-2. Nom : vlc-refract
+2. Nom : VLC for Refract
 3. Activez seulement ces autorisations :
      [x] Voir ta bibliothèque et le statut de chaque titre
      [ ] Ajouter, retirer et déplacer des titres (à DÉSACTIVER)
@@ -358,7 +359,7 @@ def steps():
      [ ] Notes et listes (les quatre autres)
 4. Copiez la clé : elle ne s'affiche qu'une fois.""", """
 1. In Refract: Settings, Connections, Personal keys, "Create a key".
-2. Name: vlc-refract
+2. Name: VLC for Refract
 3. Turn on these permissions only:
      [x] See your library and the status of each title
      [ ] Add, remove and move titles in your library (turn it OFF)
@@ -472,7 +473,7 @@ def uninstall():
 def main():
     i18n.load()
     parser = argparse.ArgumentParser(description=tr(__doc__, "Sends what VLC plays on this Mac to Refract."))
-    parser.add_argument("--version", action="version", version=f"vlc-refract {updates.VERSION}")
+    parser.add_argument("--version", action="version", version=f"VLC for Refract {updates.VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("update", help=tr("mettre l'outil à jour", "update the tool"))
     notices = commands.add_parser("updates", help=tr("activer ou couper l'avis de mise à jour",
