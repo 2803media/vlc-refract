@@ -23,6 +23,10 @@ class Retry(Exception):
     """Échec passager : réseau, quota, serveur ou clé refusée. L'envoi est gardé."""
 
 
+class KeyRefused(Retry):
+    """Clé révoquée, expirée ou sans le droit voulu : seule une autre clé débloque l'envoi."""
+
+
 class Rejected(Exception):
     """Échec définitif : réessayer ne servirait à rien."""
 
@@ -85,7 +89,7 @@ def _api(url, headers, method="GET", body=None):
     except urllib.error.HTTPError as error:
         where = urllib.parse.urlsplit(url).netloc
         if error.code in (401, 403):
-            raise Retry(f"{where} " + tr("refuse la clé", "rejects the key") + f" (HTTP {error.code})") from None
+            raise KeyRefused(f"{where} " + tr("refuse la clé", "rejects the key") + f" (HTTP {error.code})") from None
         if error.code in (408, 409, 429) or error.code >= 500:
             raise Retry(f"{where} " + tr("indisponible", "unavailable") + f" (HTTP {error.code})") from None
         if method == "DELETE" and error.code == 404:

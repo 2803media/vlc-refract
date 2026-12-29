@@ -5,9 +5,9 @@ Sends what you watch in VLC on macOS to [Refract](https://getrefract.app). Pytho
 *[Version française](README.fr.md)*
 
 - On pause or stop: the resume position.
-- At 90%: "watched".
+- At 90%: "watched". Finishing the last minutes of a film later does not count it twice.
 - When you open a file: if Refract holds a newer position (from your TV, for instance), VLC jumps to it, within about 10 seconds.
-- Offline, sends are kept and retried later. A position older than 6 hours is dropped.
+- Offline, sends are kept and retried later. A position older than 6 hours is dropped. If Refract or TMDB rejects your key, a notification tells you, and the sends leave once you change it.
 
 ## Requirements
 

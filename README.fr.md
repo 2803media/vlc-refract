@@ -5,9 +5,9 @@ Envoie à [Refract](https://getrefract.app) ce que vous regardez dans VLC sur Ma
 *Scrobble what you watch in VLC on macOS to Refract. Python standard library only. [English version](README.md).*
 
 - À la pause ou à l'arrêt : la position de reprise.
-- À 90 % : « vu ».
+- À 90 % : « vu ». Finir plus tard les dernières minutes d'un film ne le compte pas deux fois.
 - À l'ouverture d'un fichier : si Refract garde une position plus récente (venue de la télé, par exemple), VLC s'y place, en une dizaine de secondes au plus.
-- Sans réseau, les envois sont gardés et repris plus tard. Une position vieille de plus de 6 heures est abandonnée.
+- Sans réseau, les envois sont gardés et repris plus tard. Une position vieille de plus de 6 heures est abandonnée. Si Refract ou TMDB refuse votre clé, une notification vous prévient, et les envois partent dès que vous la changez.
 
 ## Prérequis
 

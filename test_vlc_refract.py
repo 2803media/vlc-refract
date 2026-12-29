@@ -1,3 +1,4 @@
+import io
 import tempfile
 import time
 import unittest
@@ -51,6 +52,15 @@ class Sessions(unittest.TestCase):
         events = play(session, 5200, 400)
         self.assertEqual(["watched"], [e["kind"] for e in events])
         self.assertEqual([], session.update(None, 500))
+
+    def test_the_end_of_a_film_already_marked_is_not_a_second_viewing(self):
+        evening = play(vlc_refract.Session(), 0, 5600)[-1]
+        marked = {vlc_refract.title_key(vlc_refract.media_of(evening)): 0}
+        self.assertFalse(vlc_refract.already_counted(evening, {}))
+        the_end = play(vlc_refract.Session(), 5650, 300)[-1]
+        self.assertTrue(vlc_refract.already_counted(the_end, marked))
+        self.assertFalse(vlc_refract.already_counted(the_end, {}))    # le début vu ailleurs, sur la télé
+        self.assertFalse(vlc_refract.already_counted(evening, marked))   # le film entier revu
 
     def test_jumping_to_the_end_is_not_watched(self):
         session = vlc_refract.Session()
@@ -147,6 +157,49 @@ class Delivery(unittest.TestCase):
     def test_network_failure_is_kept(self):
         with mock.patch.object(services, "tmdb_id", side_effect=services.Retry("réseau")):
             self.assertFalse(vlc_refract.deliver(self.event("watched"), None, "k"))
+
+    def test_refused_key_waits_for_another_one(self):
+        """Une heure de boucle, une clé refusée, puis la clé changée."""
+        clock, tried, keys = [0], [], {"vlc": "p", "refract": "old", "tmdb": "t"}
+        done = type("Done", (Exception,), {})
+
+        def sleep(seconds):
+            clock[0] += seconds
+            if clock[0] == 1800:
+                keys["refract"] = "new"
+            if clock[0] > 3000:
+                raise done
+
+        def send(event, refract, tmdb_key):
+            tried.append((clock[0], refract.headers["Authorization"]))
+            if refract.headers["Authorization"] == "Bearer old":
+                raise services.KeyRefused("HTTP 401")
+            return True
+
+        queue = [self.event("watched")]
+        with mock.patch.object(services, "secret", side_effect=keys.get), \
+                mock.patch.object(services.Vlc, "now_playing", return_value=None), \
+                mock.patch.object(vlc_refract, "vlc_is_open", return_value=False), \
+                mock.patch.object(vlc_refract, "load_queue", return_value=queue), \
+                mock.patch.object(vlc_refract, "load_times", return_value={}), \
+                mock.patch.object(vlc_refract, "save_queue"), \
+                mock.patch.object(vlc_refract, "deliver", side_effect=send), \
+                mock.patch.object(updates, "check"), mock.patch.object(updates, "notify") as notify, \
+                mock.patch.object(vlc_refract.time, "time", side_effect=lambda: clock[0]), \
+                mock.patch.object(vlc_refract.time, "sleep", side_effect=sleep), \
+                self.assertLogs("vlc-refract"), self.assertRaises(done):
+            vlc_refract.run(False, 8080, 10)
+        self.assertEqual([(0, "Bearer old"), (1800, "Bearer new")], tried)
+        self.assertEqual(([], 1), (queue, notify.call_count))
+
+    def test_only_a_refused_key_stops_the_retries(self):
+        for code, expected in ((401, services.KeyRefused), (403, services.KeyRefused), (503, services.Retry)):
+            error = services.urllib.error.HTTPError("https://getrefract.app/v1/me", code, "", {}, io.BytesIO())
+            with mock.patch.object(services, "_http", side_effect=error):
+                with self.assertRaises(services.Retry) as raised:
+                    services._api("https://getrefract.app/v1/me", {})
+            self.assertIs(expected, type(raised.exception))
+            error.close()
 
     def test_watched_replaces_pending_position(self):
         queue = []
